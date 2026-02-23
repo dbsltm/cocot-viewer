@@ -83,6 +83,9 @@ def load_moments_from_questions():
     return lookup
 
 
+EXCLUDED_MODELS = {"o3mini", "phi35v", "gemini25", "idefics3"}
+
+
 def collect_output_files(benchmark):
     files = {}
     for p in sorted(OUTPUTS_DIR.glob(f"{benchmark}_*.json")):
@@ -94,6 +97,8 @@ def collect_output_files(benchmark):
         if condition not in ("direct", "cot", "cocot"):
             continue
         model_key = "_".join(parts[1:-1])
+        if model_key in EXCLUDED_MODELS:
+            continue
         files[(model_key, condition)] = p
     return files
 
