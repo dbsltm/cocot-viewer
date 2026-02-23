@@ -204,7 +204,6 @@ body {
     <select id="selModel"></select>
     <div id="condPills"></div>
   </div>
-  <div class="stats" id="topStats"></div>
 </div>
 <div class="main">
   <div class="sidebar">
@@ -239,7 +238,7 @@ function trunc(s, n) { return s && s.length > n ? s.slice(0, n) + "..." : (s || 
 function init() {
   var benchmarks = Object.keys(DATA);
   if (!benchmarks.length) {
-    document.getElementById("contentArea").innerHTML = '<div class="empty-state"><p>No data. Run gh_pages/generate_viewer.py first.</p></div>';
+    document.getElementById("contentArea").innerHTML = '<div class="empty-state"><p>No data. Run cocot-viewer/generate_viewer.py first.</p></div>';
     return;
   }
   var selBench = document.getElementById("selBench");
@@ -348,11 +347,6 @@ function getFilteredSamples() {
 
 function renderSidebar() {
   var samples = getFilteredSamples();
-  var run = getCurrentRun();
-  var total = run ? run.samples.length : 0;
-  var correct = run ? run.samples.filter(function(s) { return s.correct === true; }).length : 0;
-  document.getElementById("topStats").textContent =
-    run ? correct + "/" + total + " correct (" + (total ? ((correct / total) * 100).toFixed(1) : 0) + "%)" : "";
   var list = document.getElementById("sampleList");
   list.innerHTML = "";
   samples.forEach(function(s, i) {

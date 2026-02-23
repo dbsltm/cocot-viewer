@@ -7,11 +7,11 @@ only the required images. Output is self-contained for deployment to
 GitHub Pages.
 
 Usage:
-    python gh_pages/generate_viewer.py
-    python gh_pages/generate_viewer.py --max-samples 50
+    python cocot-viewer/generate_viewer.py
+    python cocot-viewer/generate_viewer.py --max-samples 50
 
 Deploy:
-    Copy the gh_pages/ contents to your gh-pages branch or docs/ folder.
+    Copy the cocot-viewer/ contents to your gh-pages branch or docs/ folder.
 """
 
 import argparse
@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
 DATA_DIR = PROJECT_ROOT / "data"
 MOMENTS_ROOT = PROJECT_ROOT / "MoMentS" / "data"
-GH_PAGES_DIR = Path(__file__).resolve().parent
+COCOT_VIEWER_DIR = Path(__file__).resolve().parent
 NUM_VIDEO_FRAMES = 6
 
 DEFAULT_MAX_SAMPLES = 30
@@ -104,7 +104,7 @@ def collect_output_files(benchmark):
 
 
 def build_viewer_data(max_samples: int):
-    data_out_dir = GH_PAGES_DIR / "data"
+    data_out_dir = COCOT_VIEWER_DIR / "data"
     vague_images_dir = data_out_dir / "vague" / "images"
     moments_frames_dir = data_out_dir / "moments" / "frames"
     vague_images_dir.mkdir(parents=True, exist_ok=True)
@@ -196,10 +196,10 @@ def build_viewer_data(max_samples: int):
 
 
 def generate_html(manifest):
-    html_path = GH_PAGES_DIR / "index.html"
+    html_path = COCOT_VIEWER_DIR / "index.html"
     manifest_json = json.dumps(manifest, ensure_ascii=False)
 
-    with open(GH_PAGES_DIR / "template.html") as f:
+    with open(COCOT_VIEWER_DIR / "template.html") as f:
         template = f.read()
 
     html = template.replace("/*__VIEWER_DATA__*/", manifest_json)
@@ -209,7 +209,7 @@ def generate_html(manifest):
 
     print(f"\nGenerated: {html_path}")
     print(f"Size: {html_path.stat().st_size / 1024:.0f} KB")
-    print(f"\nDeploy: Copy gh_pages/ contents to your gh-pages branch or docs/ folder.")
+    print(f"\nDeploy: Copy cocot-viewer/ contents to your gh-pages branch or docs/ folder.")
 
 
 if __name__ == "__main__":
@@ -218,7 +218,7 @@ if __name__ == "__main__":
                        help=f"Max samples per model/condition (default: {DEFAULT_MAX_SAMPLES})")
     args = parser.parse_args()
 
-    print(f"Generating GitHub Pages viewer (max {args.max_samples} samples per run)...")
+    print(f"Generating cocot-viewer (max {args.max_samples} samples per run)...")
     manifest = build_viewer_data(args.max_samples)
     print("\nGenerating HTML...")
     generate_html(manifest)
