@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CoCoT Trace Viewer (Demo)</title>
+<style>
+:root {
+  --bg: #0f1117;
+  --surface: #1a1d27;
+  --surface2: #232736;
+  --border: #2e3347;
+  --text: #e1e4ed;
+  --text2: #8b90a5;
+  --accent: #6c8aff;
+  --accent2: #4c6ce0;
+  --green: #34d399;
+  --red: #f87171;
+  --orange: #fb923c;
+  --purple: #a78bfa;
+  --cyan: #22d3ee;
+  --radius: 10px;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--bg); color: var(--text);
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+}
+.topbar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 12px 20px; background: var(--surface);
+  border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.topbar h1 { font-size: 16px; font-weight: 700; white-space: nowrap; }
+.topbar h1 span { color: var(--accent); }
+.controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.controls select, .controls input {
+  background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 10px; font-size: 13px; outline: none;
+}
+.controls select:focus, .controls input:focus { border-color: var(--accent); }
+.controls label { font-size: 12px; color: var(--text2); margin-right: 2px; }
+.pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: .15s;
+}
+.pill.active { transform: scale(1.05); }
+.pill-direct { background: rgba(108,138,255,.15); color: var(--accent); border: 1px solid rgba(108,138,255,.3); }
+.pill-direct.active { background: rgba(108,138,255,.3); }
+.pill-cot { background: rgba(167,139,250,.15); color: var(--purple); border: 1px solid rgba(167,139,250,.3); }
+.pill-cot.active { background: rgba(167,139,250,.3); }
+.pill-cocot { background: rgba(52,211,153,.15); color: var(--green); border: 1px solid rgba(52,211,153,.3); }
+.pill-cocot.active { background: rgba(52,211,153,.3); }
+.stats { margin-left: auto; font-size: 12px; color: var(--text2); white-space: nowrap; }
+.main { display: flex; flex: 1; overflow: hidden; }
+.sidebar {
+  width: 280px; min-width: 280px; background: var(--surface);
+  border-right: 1px solid var(--border); display: flex; flex-direction: column;
+}
+.sidebar-header { padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.sidebar-header input {
+  width: 100%; background: var(--surface2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px; font-size: 13px; outline: none;
+}
+.sidebar-header input:focus { border-color: var(--accent); }
+.filter-row { display: flex; gap: 6px; margin-top: 8px; }
+.filter-btn {
+  flex: 1; padding: 4px; font-size: 11px; text-align: center;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: 5px;
+  color: var(--text2); cursor: pointer; transition: .15s;
+}
+.filter-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(108,138,255,.1); }
+.sample-list { flex: 1; overflow-y: auto; padding: 6px; }
+.sample-item {
+  padding: 8px 10px; margin-bottom: 2px; border-radius: 6px; cursor: pointer;
+  transition: .1s; font-size: 13px; display: flex; align-items: center; gap: 8px;
+}
+.sample-item:hover { background: var(--surface2); }
+.sample-item.active { background: var(--accent2); color: #fff; }
+.sample-item .idx { color: var(--text2); font-size: 11px; min-width: 28px; font-variant-numeric: tabular-nums; }
+.sample-item.active .idx { color: rgba(255,255,255,.7); }
+.sample-item .badge {
+  margin-left: auto; font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 4px;
+}
+.badge-correct { background: rgba(52,211,153,.15); color: var(--green); }
+.badge-wrong { background: rgba(248,113,113,.15); color: var(--red); }
+.content { flex: 1; overflow-y: auto; padding: 24px; }
+.content-inner { max-width: 960px; margin: 0 auto; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); margin-bottom: 20px; overflow: hidden;
+}
+.card-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.card-header h2 { font-size: 14px; font-weight: 600; }
+.card-header .tag {
+  font-size: 11px; padding: 3px 8px; border-radius: 4px; font-weight: 600;
+}
+.tag-correct { background: rgba(52,211,153,.15); color: var(--green); }
+.tag-wrong { background: rgba(248,113,113,.15); color: var(--red); }
+.card-body { padding: 18px; }
+.media-area {
+  display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; justify-content: center;
+}
+.media-area img {
+  max-height: 320px; max-width: 100%; border-radius: 8px;
+  border: 1px solid var(--border); object-fit: contain; background: #000;
+}
+.media-area.multi img { max-height: 180px; }
+.video-link {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--accent); font-size: 13px; text-decoration: none; margin-bottom: 12px;
+}
+.video-link:hover { text-decoration: underline; }
+.question-block {
+  background: var(--surface2); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;
+}
+.question-block .qlabel { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+.question-block .qtext { font-size: 15px; line-height: 1.5; }
+.choices-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.choice {
+  padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4;
+  background: var(--surface2); border: 1px solid var(--border); position: relative;
+}
+.choice .letter { font-weight: 700; margin-right: 6px; color: var(--text2); }
+.choice.is-answer { border-color: var(--green); background: rgba(52,211,153,.07); }
+.choice.is-answer .letter { color: var(--green); }
+.choice.is-pred { border-left: 3px solid var(--accent); }
+.choice.is-pred.is-wrong { border-left-color: var(--red); }
+.layers-section { margin-top: 16px; }
+.layer {
+  margin-bottom: 12px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border);
+}
+.layer-header {
+  padding: 8px 14px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .5px; display: flex; align-items: center; gap: 6px;
+}
+.layer-header .dot { width: 8px; height: 8px; border-radius: 50%; }
+.layer-perception .layer-header { background: rgba(108,138,255,.1); color: var(--accent); }
+.layer-perception .dot { background: var(--accent); }
+.layer-situation .layer-header { background: rgba(251,146,60,.1); color: var(--orange); }
+.layer-situation .dot { background: var(--orange); }
+.layer-norm .layer-header { background: rgba(167,139,250,.1); color: var(--purple); }
+.layer-norm .dot { background: var(--purple); }
+.layer-body { padding: 12px 14px; font-size: 13px; line-height: 1.6; color: var(--text); white-space: pre-wrap; }
+.response-toggle {
+  display: inline-flex; align-items: center; gap: 4px;
+  color: var(--text2); font-size: 12px; cursor: pointer; margin-top: 12px;
+  padding: 4px 0; border: none; background: none;
+}
+.response-toggle:hover { color: var(--text); }
+.response-full {
+  margin-top: 8px; padding: 14px; background: var(--surface2); border-radius: 8px;
+  font-size: 12px; line-height: 1.6; white-space: pre-wrap; color: var(--text2);
+  max-height: 400px; overflow-y: auto; display: none;
+}
+.response-full.open { display: block; }
+.compare-strip { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+.compare-card {
+  flex: 1; min-width: 280px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: hidden;
+}
+.compare-card .cc-header {
+  padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px;
+}
+.compare-card .cc-body { padding: 14px; font-size: 13px; }
+.nav-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.nav-btn {
+  padding: 6px 16px; border-radius: 6px; font-size: 13px; font-weight: 600;
+  background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+  cursor: pointer; transition: .15s;
+}
+.nav-btn:hover { border-color: var(--accent); color: var(--accent); }
+.nav-btn:disabled { opacity: .3; cursor: default; }
+.nav-info { font-size: 13px; color: var(--text2); }
+.empty-state {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100%; color: var(--text2); gap: 8px;
+}
+.empty-state .icon { font-size: 48px; opacity: .3; }
+.empty-state p { font-size: 14px; }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+@media (max-width: 900px) {
+  .sidebar { width: 220px; min-width: 220px; }
+  .choices-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1><span>CoCoT</span> Trace Viewer <small style="font-size:11px;color:var(--text2);font-weight:400">(Demo)</small></h1>
+  <div class="controls">
+    <label>Benchmark</label>
+    <select id="selBench"></select>
+    <label>Model</label>
+    <select id="selModel"></select>
+    <div id="condPills"></div>
+  </div>
+  <div class="stats" id="topStats"></div>
+</div>
+<div class="main">
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <input type="text" id="searchInput" placeholder="Search questions...">
+      <div class="filter-row">
+        <div class="filter-btn active" data-filter="all">All</div>
+        <div class="filter-btn" data-filter="correct">Correct</div>
+        <div class="filter-btn" data-filter="wrong">Wrong</div>
+      </div>
+    </div>
+    <div class="sample-list" id="sampleList"></div>
+  </div>
+  <div class="content" id="contentArea">
+    <div class="empty-state">
+      <div class="icon">&#128269;</div>
+      <p>Select a benchmark and model to view CoCoT traces</p>
+    </div>
+  </div>
+</div>
+<script>
+var DATA = /*__VIEWER_DATA__*/;
+var state = { bench: null, model: null, condition: "cocot", filter: "all", search: "", sampleIdx: 0 };
+var BASE = "";
+
+function esc(s) {
+  if (s == null) return "";
+  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function trunc(s, n) { return s && s.length > n ? s.slice(0, n) + "..." : (s || ""); }
+
+function init() {
+  var benchmarks = Object.keys(DATA);
+  if (!benchmarks.length) {
+    document.getElementById("contentArea").innerHTML = '<div class="empty-state"><p>No data. Run gh_pages/generate_viewer.py first.</p></div>';
+    return;
+  }
+  var selBench = document.getElementById("selBench");
+  benchmarks.forEach(function(b) {
+    var opt = document.createElement("option");
+    opt.value = b;
+    opt.textContent = b.charAt(0).toUpperCase() + b.slice(1);
+    selBench.appendChild(opt);
+  });
+  selBench.addEventListener("change", function() {
+    state.bench = selBench.value;
+    state.sampleIdx = 0;
+    populateModels();
+  });
+  document.getElementById("searchInput").addEventListener("input", function(e) {
+    state.search = e.target.value.toLowerCase();
+    state.sampleIdx = 0;
+    renderSidebar();
+  });
+  document.querySelectorAll(".filter-btn").forEach(function(btn) {
+    btn.addEventListener("click", function() {
+      document.querySelectorAll(".filter-btn").forEach(function(b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      state.filter = btn.dataset.filter;
+      state.sampleIdx = 0;
+      renderSidebar();
+    });
+  });
+  document.addEventListener("keydown", handleKeyNav);
+  state.bench = benchmarks[0];
+  selBench.value = state.bench;
+  populateModels();
+}
+
+function populateModels() {
+  var runs = DATA[state.bench] || {};
+  var modelSet = {};
+  Object.keys(runs).forEach(function(k) { modelSet[runs[k].model] = true; });
+  var models = Object.keys(modelSet).sort();
+  var selModel = document.getElementById("selModel");
+  selModel.innerHTML = "";
+  models.forEach(function(m) {
+    var opt = document.createElement("option");
+    opt.value = m;
+    opt.textContent = m;
+    selModel.appendChild(opt);
+  });
+  selModel.onchange = function() {
+    state.model = selModel.value;
+    state.sampleIdx = 0;
+    updateConditionPills();
+    renderSidebar();
+    renderSample();
+  };
+  state.model = models[0] || null;
+  if (state.model) selModel.value = state.model;
+  updateConditionPills();
+  renderSidebar();
+  renderSample();
+}
+
+function updateConditionPills() {
+  var runs = DATA[state.bench] || {};
+  var available = [];
+  Object.keys(runs).forEach(function(k) {
+    if (runs[k].model === state.model) available.push(runs[k].condition);
+  });
+  var container = document.getElementById("condPills");
+  container.innerHTML = "";
+  ["direct", "cot", "cocot"].forEach(function(c) {
+    if (available.indexOf(c) === -1) return;
+    var pill = document.createElement("span");
+    pill.className = "pill pill-" + c + (c === state.condition ? " active" : "");
+    pill.textContent = c.toUpperCase();
+    pill.addEventListener("click", function() {
+      state.condition = c;
+      state.sampleIdx = 0;
+      updateConditionPills();
+      renderSidebar();
+      renderSample();
+    });
+    container.appendChild(pill);
+  });
+  if (available.indexOf(state.condition) === -1 && available.length) {
+    state.condition = available.indexOf("cocot") !== -1 ? "cocot" : available[0];
+    updateConditionPills();
+  }
+}
+
+function getCurrentRun() {
+  var runs = DATA[state.bench] || {};
+  return runs[state.model + "__" + state.condition] || null;
+}
+
+function getFilteredSamples() {
+  var run = getCurrentRun();
+  if (!run) return [];
+  var samples = run.samples;
+  if (state.filter === "correct") samples = samples.filter(function(s) { return s.correct === true; });
+  if (state.filter === "wrong") samples = samples.filter(function(s) { return s.correct === false; });
+  if (state.search) samples = samples.filter(function(s) {
+    return s.question.toLowerCase().indexOf(state.search) !== -1 || s.id.toLowerCase().indexOf(state.search) !== -1;
+  });
+  return samples;
+}
+
+function renderSidebar() {
+  var samples = getFilteredSamples();
+  var run = getCurrentRun();
+  var total = run ? run.samples.length : 0;
+  var correct = run ? run.samples.filter(function(s) { return s.correct === true; }).length : 0;
+  document.getElementById("topStats").textContent =
+    run ? correct + "/" + total + " correct (" + (total ? ((correct / total) * 100).toFixed(1) : 0) + "%)" : "";
+  var list = document.getElementById("sampleList");
+  list.innerHTML = "";
+  samples.forEach(function(s, i) {
+    var item = document.createElement("div");
+    item.className = "sample-item" + (i === state.sampleIdx ? " active" : "");
+    var q = s.question.length > 40 ? s.question.slice(0, 40) + "..." : s.question;
+    var badge = s.correct === true ? '<span class="badge badge-correct">OK</span>'
+      : s.correct === false ? '<span class="badge badge-wrong">X</span>' : '';
+    item.innerHTML = '<span class="idx">' + (i + 1) + '</span><span>' + esc(q) + '</span>' + badge;
+    item.addEventListener("click", (function(idx) {
+      return function() { state.sampleIdx = idx; renderSidebar(); renderSample(); };
+    })(i));
+    list.appendChild(item);
+  });
+}
+
+function renderSample() {
+  var area = document.getElementById("contentArea");
+  var samples = getFilteredSamples();
+  if (!samples.length) {
+    area.innerHTML = '<div class="empty-state"><div class="icon">&#128269;</div><p>No samples match the current filter</p></div>';
+    return;
+  }
+  var idx = state.sampleIdx;
+  if (idx >= samples.length) { idx = 0; state.sampleIdx = 0; }
+  var s = samples[idx];
+  var total = samples.length;
+  var letters = ["A", "B", "C", "D", "E", "F", "G", "H"];
+
+  var mediaHTML = "";
+  var frames = (s.frame_paths && s.frame_paths.length) ? s.frame_paths : [];
+  if (frames.length > 1) {
+    mediaHTML = '<div class="media-area multi">' + frames.map(function(p) {
+      return '<img src="' + BASE + p + '" alt="frame" onerror="this.style.display=\'none\'">';
+    }).join("") + '</div>';
+  } else if (s.image_path) {
+    mediaHTML = '<div class="media-area"><img src="' + BASE + esc(s.image_path) + '" alt="image" onerror="this.alt=\'Image not found\'; this.style.opacity=0.3"></div>';
+  }
+  if (s.video_url) {
+    mediaHTML += '<a class="video-link" href="' + esc(s.video_url) + '" target="_blank">&#9654; ' + esc(s.movie_title || s.video_url) + '</a>';
+  }
+
+  var choicesHTML = "";
+  if (s.choices && s.choices.length) {
+    choicesHTML = '<div class="choices-grid">';
+    s.choices.forEach(function(c, ci) {
+      var letter = letters[ci] || String(ci);
+      var isAnswer = s.answer && s.answer.toUpperCase() === letter;
+      var isPred = s.prediction && s.prediction.toUpperCase() === letter;
+      var isWrong = isPred && !isAnswer;
+      var cls = "choice";
+      if (isAnswer) cls += " is-answer";
+      if (isPred) cls += " is-pred";
+      if (isWrong) cls += " is-wrong";
+      var text = typeof c === "string" ? c : JSON.stringify(c);
+      choicesHTML += '<div class="' + cls + '"><span class="letter">' + letter + '.</span>' + esc(text) + '</div>';
+    });
+    choicesHTML += '</div>';
+  }
+
+  var layers = s.layers || {};
+  var hasLayers = layers.perception || layers.situation || layers.norm;
+  var layersHTML = "";
+  if (hasLayers) {
+    layersHTML = '<div class="layers-section">';
+    if (layers.perception) {
+      layersHTML += '<div class="layer layer-perception"><div class="layer-header"><span class="dot"></span>Perception</div><div class="layer-body">' + esc(layers.perception) + '</div></div>';
+    }
+    if (layers.situation) {
+      layersHTML += '<div class="layer layer-situation"><div class="layer-header"><span class="dot"></span>Situation</div><div class="layer-body">' + esc(layers.situation) + '</div></div>';
+    }
+    if (layers.norm) {
+      layersHTML += '<div class="layer layer-norm"><div class="layer-header"><span class="dot"></span>Norm</div><div class="layer-body">' + esc(layers.norm) + '</div></div>';
+    }
+    layersHTML += '</div>';
+  }
+
+  var correctTag = s.correct === true ? '<span class="tag tag-correct">CORRECT</span>'
+    : s.correct === false ? '<span class="tag tag-wrong">WRONG</span>' : '';
+
+  var html = '<div class="content-inner">';
+  html += '<div class="nav-bar">';
+  html += '<button class="nav-btn" id="btnPrev"' + (idx <= 0 ? " disabled" : "") + '>Prev</button>';
+  html += '<span class="nav-info">' + (idx + 1) + ' / ' + total + '  |  ID: ' + esc(s.id) + '</span>';
+  html += '<button class="nav-btn" id="btnNext"' + (idx >= total - 1 ? " disabled" : "") + '>Next</button>';
+  html += '</div>';
+
+  html += '<div class="card"><div class="card-header">';
+  html += '<h2>' + esc(state.model) + ' &middot; ' + state.condition.toUpperCase() + '</h2>';
+  html += correctTag;
+  html += '<span style="margin-left:auto;font-size:12px;color:var(--text2)">Answer: <b>' + esc(s.answer) + '</b> | Predicted: <b>' + esc(s.prediction) + '</b></span>';
+  html += '</div><div class="card-body">';
+  html += mediaHTML;
+  html += '<div class="question-block"><div class="qlabel">Question</div><div class="qtext">' + esc(s.question) + '</div></div>';
+  html += choicesHTML;
+  html += layersHTML;
+  html += '<button class="response-toggle" id="respToggle">&#9656; Full model response</button>';
+  html += '<div class="response-full" id="respFull">' + esc(s.response) + '</div>';
+  html += '</div></div>';
+
+  html += renderCompareStrip(s.id);
+  html += '</div>';
+  area.innerHTML = html;
+
+  document.getElementById("btnPrev").onclick = function() { if (state.sampleIdx > 0) { state.sampleIdx--; renderSidebar(); renderSample(); } };
+  document.getElementById("btnNext").onclick = function() { if (state.sampleIdx < samples.length - 1) { state.sampleIdx++; renderSidebar(); renderSample(); } };
+  document.getElementById("respToggle").onclick = function() {
+    var el = document.getElementById("respFull");
+    el.classList.toggle("open");
+    this.innerHTML = el.classList.contains("open") ? "&#9662; Full model response" : "&#9656; Full model response";
+  };
+}
+
+function renderCompareStrip(sampleId) {
+  var runs = DATA[state.bench] || {};
+  var conditions = ["direct", "cot", "cocot"];
+  var cards = [];
+  conditions.forEach(function(c) {
+    if (c === state.condition) return;
+    var key = state.model + "__" + c;
+    var run = runs[key];
+    if (!run) return;
+    var sample = null;
+    for (var i = 0; i < run.samples.length; i++) {
+      if (String(run.samples[i].id) === String(sampleId)) { sample = run.samples[i]; break; }
+    }
+    if (!sample) return;
+    var layers = sample.layers || {};
+    var badge = sample.correct === true ? '<span class="tag tag-correct" style="font-size:10px">OK</span>'
+      : sample.correct === false ? '<span class="tag tag-wrong" style="font-size:10px">X</span>' : '';
+    var body = "";
+    if (layers.perception) body += '<div style="margin-bottom:6px"><b style="color:var(--accent);font-size:11px">PERCEPTION</b><br><span style="font-size:12px;color:var(--text2)">' + esc(trunc(layers.perception, 150)) + '</span></div>';
+    if (layers.situation) body += '<div style="margin-bottom:6px"><b style="color:var(--orange);font-size:11px">SITUATION</b><br><span style="font-size:12px;color:var(--text2)">' + esc(trunc(layers.situation, 150)) + '</span></div>';
+    if (layers.norm) body += '<div style="margin-bottom:6px"><b style="color:var(--purple);font-size:11px">NORM</b><br><span style="font-size:12px;color:var(--text2)">' + esc(trunc(layers.norm, 150)) + '</span></div>';
+    if (!body) body = '<div style="font-size:12px;color:var(--text2)">' + esc(trunc(sample.response, 200)) + '</div>';
+    body += '<div style="margin-top:6px;font-size:11px;color:var(--text2)">Pred: <b>' + esc(sample.prediction) + '</b></div>';
+    cards.push('<div class="compare-card"><div class="cc-header"><span class="pill pill-' + c + '" style="cursor:default">' + c.toUpperCase() + '</span>' + badge + '</div><div class="cc-body">' + body + '</div></div>');
+  });
+  if (!cards.length) return "";
+  return '<h3 style="font-size:13px;color:var(--text2);margin-bottom:10px;margin-top:4px">Compare other conditions (same sample)</h3><div class="compare-strip">' + cards.join("") + '</div>';
+}
+
+function handleKeyNav(e) {
+  if (e.target.tagName === "INPUT") return;
+  var samples = getFilteredSamples();
+  if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+    if (state.sampleIdx > 0) { e.preventDefault(); state.sampleIdx--; renderSidebar(); renderSample(); }
+  } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+    if (state.sampleIdx < samples.length - 1) { e.preventDefault(); state.sampleIdx++; renderSidebar(); renderSample(); }
+  }
+}
+
+init();
+</script>
+</body>
+</html>
