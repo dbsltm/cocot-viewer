@@ -125,8 +125,8 @@ def _load_cocot_correct_ids(output_files):
 def _select_samples(all_samples, condition, model_key, cocot_correct, max_samples):
     """Smart sample selection.
 
-    For direct/cot: prioritize samples where this condition was wrong
-    but cocot was correct, then fill with the rest.
+    For direct/cot: pick ~half correct and ~half wrong, where the wrong
+    ones are cases where cocot got it right (cocot-advantage cases).
     For cocot: just take first N.
     """
     if condition == "cocot" or model_key not in cocot_correct:
@@ -134,21 +134,28 @@ def _select_samples(all_samples, condition, model_key, cocot_correct, max_sample
 
     correct_under_cocot = cocot_correct[model_key]
 
-    wrong_here_right_cocot = []
-    others = []
+    correct_here = []
+    wrong_cocot_advantage = []
+    wrong_other = []
     for s in all_samples:
         sid = str(s.get("id", ""))
         is_correct = s.get("prediction", "").upper() == s.get("answer", "").upper()
-        if not is_correct and sid in correct_under_cocot:
-            wrong_here_right_cocot.append(s)
+        if is_correct:
+            correct_here.append(s)
+        elif sid in correct_under_cocot:
+            wrong_cocot_advantage.append(s)
         else:
-            others.append(s)
+            wrong_other.append(s)
 
-    selected = wrong_here_right_cocot[:max_samples]
-    remaining = max_samples - len(selected)
+    half = max_samples // 2
+    selected_correct = correct_here[:half]
+    wrong_budget = max_samples - len(selected_correct)
+    selected_wrong = wrong_cocot_advantage[:wrong_budget]
+    remaining = wrong_budget - len(selected_wrong)
     if remaining > 0:
-        selected.extend(others[:remaining])
-    return selected
+        selected_wrong.extend(wrong_other[:remaining])
+
+    return selected_correct + selected_wrong
 
 
 def build_viewer_data(max_samples: int):
