@@ -103,6 +103,54 @@ def collect_output_files(benchmark):
     return files
 
 
+def _load_cocot_correct_ids(output_files):
+    """Build {model_key: set_of_sample_ids_correct_under_cocot}."""
+    cocot_correct = {}
+    for (model_key, condition), fpath in output_files.items():
+        if condition != "cocot":
+            continue
+        try:
+            with open(fpath) as f:
+                data = json.load(f)
+            ids = set()
+            for s in data.get("samples", []):
+                if s.get("prediction", "").upper() == s.get("answer", "").upper():
+                    ids.add(str(s.get("id", "")))
+            cocot_correct[model_key] = ids
+        except Exception:
+            pass
+    return cocot_correct
+
+
+def _select_samples(all_samples, condition, model_key, cocot_correct, max_samples):
+    """Smart sample selection.
+
+    For direct/cot: prioritize samples where this condition was wrong
+    but cocot was correct, then fill with the rest.
+    For cocot: just take first N.
+    """
+    if condition == "cocot" or model_key not in cocot_correct:
+        return all_samples[:max_samples]
+
+    correct_under_cocot = cocot_correct[model_key]
+
+    wrong_here_right_cocot = []
+    others = []
+    for s in all_samples:
+        sid = str(s.get("id", ""))
+        is_correct = s.get("prediction", "").upper() == s.get("answer", "").upper()
+        if not is_correct and sid in correct_under_cocot:
+            wrong_here_right_cocot.append(s)
+        else:
+            others.append(s)
+
+    selected = wrong_here_right_cocot[:max_samples]
+    remaining = max_samples - len(selected)
+    if remaining > 0:
+        selected.extend(others[:remaining])
+    return selected
+
+
 def build_viewer_data(max_samples: int):
     data_out_dir = COCOT_VIEWER_DIR / "data"
     vague_images_dir = data_out_dir / "vague" / "images"
@@ -121,6 +169,8 @@ def build_viewer_data(max_samples: int):
             print(f"No output files found for {bench_name}")
             continue
 
+        cocot_correct = _load_cocot_correct_ids(output_files)
+
         bench_manifest = {}
         for (model_key, condition), fpath in output_files.items():
             try:
@@ -131,8 +181,10 @@ def build_viewer_data(max_samples: int):
                 continue
 
             all_samples = data.get("samples", [])
-            samples_subset = all_samples[:max_samples]
+            samples_subset = _select_samples(
+                all_samples, condition, model_key, cocot_correct, max_samples)
 
+            n_cocot_advantage = 0
             samples_out = []
             for s in samples_subset:
                 sid = str(s.get("id", ""))
@@ -155,13 +207,18 @@ def build_viewer_data(max_samples: int):
                 if frame_paths_rel and not img_path:
                     img_path = frame_paths_rel[0]
 
+                is_correct = (s.get("prediction", "").upper() == s.get("answer", "").upper()) if s.get("answer") else None
+                cocot_got_right = sid in cocot_correct.get(model_key, set())
+                if is_correct is False and cocot_got_right:
+                    n_cocot_advantage += 1
+
                 entry = {
                     "id": sid,
                     "question": s.get("question", ""),
                     "choices": s.get("choices", []),
                     "answer": s.get("answer", ""),
                     "prediction": s.get("prediction", ""),
-                    "correct": (s.get("prediction", "").upper() == s.get("answer", "").upper()) if s.get("answer") else None,
+                    "correct": is_correct,
                     "response": s.get("response", ""),
                     "layers": s.get("layers", {}),
                     "image_path": img_path,
@@ -183,14 +240,15 @@ def build_viewer_data(max_samples: int):
                 "samples": samples_out,
             }
             bench_manifest[run_key] = run_data
-            print(f"  {bench_name} | {model_key} | {condition}: {len(samples_out)} samples (of {len(all_samples)})")
+            tag = f", {n_cocot_advantage} cocot-advantage" if condition in ("direct", "cot") and n_cocot_advantage else ""
+            print(f"  {bench_name} | {model_key} | {condition}: {len(samples_out)} samples (of {len(all_samples)}{tag})")
 
         manifest[bench_name] = bench_manifest
 
     for src, dst in images_to_copy:
         Path(dst).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
-    print(f"\nCopied {len(images_to_copy)} images to data/vague/images/")
+    print(f"\nCopied {len(images_to_copy)} images")
 
     return manifest
 
